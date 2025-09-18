@@ -1,0 +1,79 @@
+version: '3'
+services:
+
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: namenode
+    ports:
+      - "9870:9870"
+      - "9000:9000"
+    environment:
+      - CLUSTER_NAME=test
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+    volumes:
+      - hadoop_namenode:/hadoop/dfs/name
+      - ./hadoop-config/hdfs-site.xml:/hadoop/etc/hadoop/hdfs-site.xml
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9870/webhdfs/v1?op=GETHOMEDIRECTORY&user.name=root"]
+      interval: 10s
+      retries: 5
+      start_period: 30s
+      timeout: 5s
+    networks:
+      - hadoop  # ✅ ensure it's in the hadoop network
+
+  datanode1:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode1
+    ports:
+      - "9864:9864"
+    environment:
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+    volumes:
+      - hadoop_datanode1:/hadoop/dfs/data
+      - ./hadoop-config/hdfs-site.xml:/hadoop/etc/hadoop/hdfs-site.xml
+    networks:
+      - hadoop  # ✅ add network
+
+  datanode2:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode2
+    ports:
+      - "9865:9864"
+    environment:
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+    volumes:
+      - hadoop_datanode2:/hadoop/dfs/data
+      - ./hadoop-config/hdfs-site.xml:/hadoop/etc/hadoop/hdfs-site.xml
+    networks:
+      - hadoop  # ✅ add network
+
+  fastapi:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: fastapi
+    ports:
+      - "8000:8000"
+    depends_on:
+      namenode:
+        condition: service_healthy
+    environment:
+      - HDFS_HOST=namenode
+      - HDFS_PORT=9870
+      - HDFS_USER=root
+      - HDFS_UPLOAD_PATH=/user/cloudstorage/uploads
+      - HDFS_REPLICATION_FACTOR=2
+    volumes:
+      - .:/app
+    networks:
+      - hadoop
+
+volumes:
+  hadoop_namenode:
+  hadoop_datanode1:
+  hadoop_datanode2:
+
+networks:
+  hadoop:
+    driver: bridge
